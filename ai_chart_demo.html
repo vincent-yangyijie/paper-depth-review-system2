@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI学术图表生成器演示</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .input-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 2px dashed #ddd;
+            border-radius: 8px;
+        }
+        .chart-container {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #eee;
+            border-radius: 8px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        textarea {
+            width: 100%;
+            height: 120px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .recommendations {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 AI驱动的学术图表生成器</h1>
+        
+        <div class="input-section">
+            <h3>📊 数据输入</h3>
+            <textarea id="dataInput" placeholder="请输入CSV格式数据或点击下方示例按钮加载示例数据...
+
+支持的格式：
+• 第一行：列名（用逗号分隔）
+• 后续行：数据（用逗号分隔）
+• 支持数字、文本、布尔值
+• 支持引号包围的字段（如有逗号）
+
+示例：
+年份,销售额,利润
+2019,100,20
+2020,120,25
+2021,110,22
+2022,135,30
+2023,150,35"></textarea>
+            
+            <br><br>
+            <label>🎯 图表意图：</label>
+            <input type="text" id="intentInput" placeholder="例如：显示销售趋势、对比不同地区的数据" style="width: 300px; padding: 8px;">
+            
+            <br><br>
+            <button onclick="generateChart()">🚀 AI智能生成图表</button>
+            <button onclick="loadExample1()" style="background: #28a745; margin-left: 10px;">📊 加载销售示例</button>
+            <button onclick="loadExample2()" style="background: #17a2b8; margin-left: 10px;">🌍 加载地区示例</button>
+            <button onclick="loadExample3()" style="background: #ffc107; color: #000; margin-left: 10px;">🔬 加载科研示例</button>
+        </div>
+
+        <div id="recommendations" class="recommendations" style="display:none;">
+            <h4>💡 AI推荐</h4>
+            <div id="recommendationText"></div>
+        </div>
+
+        <div id="dataWarnings" style="display:none;"></div>
+
+        <div class="chart-container">
+            <canvas id="aiChart" width="800" height="400"></canvas>
+        </div>
+
+        <div class="chart-container">
+            <div id="plotlyChart" style="height: 400px;"></div>
+        </div>
+    </div>
+
+    <script>
+        // AI图表生成核心逻辑
+        class AIChartGenerator {
+            constructor() {
+                this.chartTypes = {
+                    line: '线图（趋势分析）',
+                    bar: '柱状图（对比分析）', 
+                    scatter: '散点图（相关性分析）',
+                    pie: '饼图（比例分析）'
+                };
+            }
+
+
+
+            // 高级CSV数据解析器（带错误处理）
+            parseCSV(csvText) {
+                try {
+                    // 清理输入数据
+                    const cleanText = csvText.trim();
+                    if (!cleanText) {
+                        throw new Error('数据为空，请输入CSV数据');
+                    }
+
+                    // 支持不同的换行符
+                    const lines = cleanText.split(/\r?\n/).filter(line => line.trim());
+                    
+                    if (lines.length < 2) {
+                        throw new Error('数据行数不足，至少需要标题行和一行数据');
+                    }
+
+                    // 解析标题行
+                    const headers = this.parseCSVLine(lines[0]);
+                    if (headers.length === 0) {
+                        throw new Error('标题行为空或格式错误');
+                    }
+
+                    // 验证标题合法性
+                    const duplicateHeaders = headers.filter((item, index) => headers.indexOf(item) !== index);
+                    if (duplicateHeaders.length > 0) {
+                        throw new Error(`检测到重复的列名: ${duplicateHeaders.join(', ')}`);
+                    }
+
+                    const data = [];
+                    const errorLines = [];
+
+                    // 解析数据行
+                    for (let i = 1; i < lines.length; i++) {
+                        try {
+                            const values = this.parseCSVLine(lines[i]);
+                            
+                            // 检查列数是否匹配
+                            if (values.length !== headers.length) {
+                                errorLines.push(`第${i + 1}行列数不匹配: 期望${headers.length}列，实际${values.length}列`);
+                                continue;
+                            }
+
+                            const row = {};
+                            headers.forEach((header, index) => {
+                                let value = values[index];
+                                
+                                // 智能类型转换
+                                if (value === '' || value === null || value === undefined) {
+                                    row[header] = null;
+                                } else if (!isNaN(value) && !isNaN(parseFloat(value))) {
+                                    row[header] = parseFloat(value);
+                                } else if (value.toLowerCase() === 'true') {
+                                    row[header] = true;
+                                } else if (value.toLowerCase() === 'false') {
+                                    row[header] = false;
+                                } else {
+                                    row[header] = value;
+                                }
+                            });
+                            data.push(row);
+                        } catch (lineError) {
+                            errorLines.push(`第${i + 1}行解析错误: ${lineError.message}`);
+                        }
+                    }
+
+                    // 检查是否有有效数据
+                    if (data.length === 0) {
+                        const errorMsg = errorLines.length > 0 ? 
+                            `没有解析到有效数据。错误信息:\n${errorLines.join('\n')}` :
+                            '没有解析到有效数据';
+                        throw new Error(errorMsg);
+                    }
+
+                    // 显示警告信息（如果有）
+                    if (errorLines.length > 0) {
+                        console.warn('数据解析警告:', errorLines);
+                        this.showDataWarnings(errorLines);
+                    }
+
+                    // 数据质量检查
+                    this.validateDataQuality(headers, data);
+
+                    return { headers, data, warnings: errorLines };
+
+                } catch (error) {
+                    throw new Error(`CSV解析失败: ${error.message}`);
+                }
+            }
+
+            // 解析CSV单行（支持引号包围的字段）
+            parseCSVLine(line) {
+                const result = [];
+                let current = '';
+                let inQuotes = false;
+                let i = 0;
+
+                while (i < line.length) {
+                    const char = line[i];
+                    
+                    if (char === '"') {
+                        if (inQuotes && line[i + 1] === '"') {
+                            // 转义的引号
+                            current += '"';
+                            i += 2;
+                        } else {
+                            // 开始或结束引号
+                            inQuotes = !inQuotes;
+                            i++;
+                        }
+                    } else if (char === ',' && !inQuotes) {
+                        // 分隔符
+                        result.push(current.trim());
+                        current = '';
+                        i++;
+                    } else {
+                        current += char;
+                        i++;
+                    }
+                }
+                
+                result.push(current.trim());
+                return result;
+            }
+
+            // 数据质量验证
+            validateDataQuality(headers, data) {
+                const warnings = [];
+                
+                // 检查空值比例
+                headers.forEach(header => {
+                    const nullCount = data.filter(row => row[header] === null || row[header] === '').length;
+                    const nullPercentage = (nullCount / data.length) * 100;
+                    
+                    if (nullPercentage > 50) {
+                        warnings.push(`列 "${header}" 有 ${nullPercentage.toFixed(1)}% 的空值`);
+                    }
+                });
+
+                // 检查数值列
+                const numericColumns = headers.filter(header => 
+                    data.some(row => typeof row[header] === 'number')
+                );
+
+                if (numericColumns.length === 0) {
+                    warnings.push('未检测到数值列，可能影响图表生成');
+                }
+
+                if (warnings.length > 0) {
+                    console.warn('数据质量警告:', warnings);
+                }
+            }
+
+            // 显示数据警告
+            showDataWarnings(warnings) {
+                const warningDiv = document.getElementById('dataWarnings');
+                if (warningDiv) {
+                    warningDiv.innerHTML = `
+                        <div style="background: #fff3cd; border: 1px solid #ffeaa7; padding: 10px; border-radius: 5px; margin: 10px 0;">
+                            <strong>⚠️ 数据警告:</strong><br>
+                            ${warnings.map(w => `• ${w}`).join('<br>')}
+                        </div>
+                    `;
+                    warningDiv.style.display = 'block';
+                }
+            }
+
+            // AI智能推荐图表类型
+            recommendChartType(headers, data, intent) {
+                const numColumns = headers.filter(h => 
+                    data.every(row => !isNaN(row[h]))
+                ).length;
+                
+                const catColumns = headers.filter(h => 
+                    data.some(row => isNaN(row[h]))
+                ).length;
+
+                let recommendation = '';
+                let chartType = 'bar';
+
+                if (intent.includes('趋势') || intent.includes('时间') || intent.includes('变化')) {
+                    chartType = 'line';
+                    recommendation = '检测到趋势分析需求，推荐使用线图展示数据变化趋势';
+                } else if (intent.includes('对比') || intent.includes('比较')) {
+                    chartType = 'bar';
+                    recommendation = '检测到对比分析需求，推荐使用柱状图展示数据对比';
+                } else if (intent.includes('相关') || intent.includes('关系')) {
+                    chartType = 'scatter';
+                    recommendation = '检测到关系分析需求，推荐使用散点图展示变量关系';
+                } else if (numColumns === 2 && catColumns === 0) {
+                    chartType = 'line';
+                    recommendation = '检测到两个数值变量，推荐使用线图展示关系';
+                } else if (numColumns >= 1 && catColumns >= 1) {
+                    chartType = 'bar';
+                    recommendation = '检测到分类和数值数据，推荐使用柱状图进行对比';
+                }
+
+                return { chartType, recommendation };
+            }
+
+            // 应用学术样式
+            getAcademicStyle() {
+                return {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                font: {
+                                    family: 'Arial',
+                                    size: 12
+                                }
+                            }
+                        },
+                        title: {
+                            display: true,
+                            font: {
+                                family: 'Arial',
+                                size: 14,
+                                weight: 'bold'
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            title: {
+                                display: true,
+                                font: {
+                                    family: 'Arial',
+                                    size: 12
+                                }
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                font: {
+                                    family: 'Arial',
+                                    size: 12
+                                }
+                            }
+                        }
+                    }
+                };
+            }
+
+            // 生成图表配置
+            generateChartConfig(chartType, headers, data, intent) {
+                const style = this.getAcademicStyle();
+                const labels = data.map(row => row[headers[0]]);
+                
+                let datasets = [];
+                const colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd'];
+                
+                for (let i = 1; i < headers.length; i++) {
+                    datasets.push({
+                        label: headers[i],
+                        data: data.map(row => row[headers[i]]),
+                        borderColor: colors[i-1],
+                        backgroundColor: colors[i-1] + '80',
+                        borderWidth: 2,
+                        fill: false
+                    });
+                }
+
+                return {
+                    type: chartType,
+                    data: { labels, datasets },
+                    options: {
+                        ...style,
+                        plugins: {
+                            ...style.plugins,
+                            title: {
+                                ...style.plugins.title,
+                                text: intent || '数据可视化图表'
+                            }
+                        }
+                    }
+                };
+            }
+        }
+
+        // 全局变量
+        let currentChart = null;
+        const generator = new AIChartGenerator();
+
+        // 生成图表主函数
+        function generateChart() {
+            const dataInput = document.getElementById('dataInput').value;
+            const intent = document.getElementById('intentInput').value;
+            
+            // 清除之前的警告
+            const warningDiv = document.getElementById('dataWarnings');
+            if (warningDiv) {
+                warningDiv.style.display = 'none';
+            }
+            
+            if (!dataInput.trim()) {
+                showError('请输入数据！');
+                return;
+            }
+
+            try {
+                // 解析数据
+                const { headers, data, warnings } = generator.parseCSV(dataInput);
+                
+                // 显示数据解析结果
+                console.log('解析结果:', { headers, data: data.slice(0, 3), totalRows: data.length });
+                
+                // AI推荐
+                const { chartType, recommendation } = generator.recommendChartType(headers, data, intent);
+                
+                // 显示推荐
+                document.getElementById('recommendations').style.display = 'block';
+                document.getElementById('recommendationText').innerHTML = `
+                    <strong>推荐图表类型：</strong>${generator.chartTypes[chartType]}<br>
+                    <strong>推荐理由：</strong>${recommendation}<br>
+                    <small><strong>数据信息：</strong>共${data.length}行数据，${headers.length}个字段</small>
+                `;
+
+                // 生成Chart.js图表
+                const config = generator.generateChartConfig(chartType, headers, data, intent);
+                
+                if (currentChart) {
+                    currentChart.destroy();
+                }
+                
+                const ctx = document.getElementById('aiChart').getContext('2d');
+                currentChart = new Chart(ctx, config);
+
+                // 生成Plotly图表（高级可视化）
+                generatePlotlyChart(headers, data, chartType, intent);
+
+                // 显示成功消息
+                showSuccess('图表生成成功！');
+
+            } catch (error) {
+                console.error('图表生成错误:', error);
+                showError(error.message);
+            }
+        }
+
+        // 显示错误信息
+        function showError(message) {
+            const errorDiv = document.getElementById('dataWarnings');
+            if (errorDiv) {
+                errorDiv.innerHTML = `
+                    <div style="background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; padding: 15px; border-radius: 5px; margin: 10px 0;">
+                        <strong>❌ 错误：</strong>${message}<br>
+                        <small>请检查数据格式：
+                        <br>• 第一行必须是列名（用逗号分隔）
+                        <br>• 每行数据的列数必须一致
+                        <br>• 支持数字、文本、布尔值
+                        <br>• 可以使用引号包围包含逗号的字段</small>
+                    </div>
+                `;
+                errorDiv.style.display = 'block';
+            }
+        }
+
+        // 显示成功信息
+        function showSuccess(message) {
+            const successDiv = document.getElementById('dataWarnings');
+            if (successDiv) {
+                successDiv.innerHTML = `
+                    <div style="background: #d4edda; border: 1px solid #c3e6cb; color: #155724; padding: 10px; border-radius: 5px; margin: 10px 0;">
+                        <strong>✅ ${message}</strong>
+                    </div>
+                `;
+                successDiv.style.display = 'block';
+                
+                // 3秒后自动隐藏
+                setTimeout(() => {
+                    successDiv.style.display = 'none';
+                }, 3000);
+            }
+        }
+
+        // 生成Plotly高级图表
+        function generatePlotlyChart(headers, data, chartType, intent) {
+            let plotData = [];
+            
+            if (chartType === 'line') {
+                for (let i = 1; i < headers.length; i++) {
+                    plotData.push({
+                        x: data.map(row => row[headers[0]]),
+                        y: data.map(row => row[headers[i]]),
+                        type: 'scatter',
+                        mode: 'lines+markers',
+                        name: headers[i],
+                        line: { width: 3 }
+                    });
+                }
+            } else if (chartType === 'bar') {
+                for (let i = 1; i < headers.length; i++) {
+                    plotData.push({
+                        x: data.map(row => row[headers[0]]),
+                        y: data.map(row => row[headers[i]]),
+                        type: 'bar',
+                        name: headers[i]
+                    });
+                }
+            }
+
+            const layout = {
+                title: {
+                    text: (intent || '高级可视化图表') + ' (Plotly版本)',
+                    font: { family: 'Arial', size: 16, weight: 'bold' }
+                },
+                xaxis: { title: headers[0] },
+                yaxis: { title: '数值' },
+                font: { family: 'Arial', size: 12 },
+                plot_bgcolor: 'white',
+                paper_bgcolor: 'white'
+            };
+
+            Plotly.newPlot('plotlyChart', plotData, layout, {responsive: true});
+        }
+
+        // 加载示例数据函数
+        function loadExample1() {
+            document.getElementById('dataInput').value = `年份,销售额,利润,增长率
+2019,100,20,0
+2020,120,25,20
+2021,110,22,-8.3
+2022,135,30,22.7
+2023,150,35,11.1
+2024,165,40,10`;
+            document.getElementById('intentInput').value = '显示公司近5年的销售趋势和利润变化';
+            generateChart();
+        }
+
+        function loadExample2() {
+            document.getElementById('dataInput').value = `地区,销售额,客户数,平均订单
+北京,450,120,3750
+上海,380,95,4000
+广州,320,85,3765
+深圳,290,78,3718
+成都,220,65,3385
+杭州,195,52,3750`;
+            document.getElementById('intentInput').value = '对比不同城市的销售表现和客户数量';
+            generateChart();
+        }
+
+        function loadExample3() {
+            document.getElementById('dataInput').value = `实验组,温度,压力,效率,实验成功
+对照组,25,1.0,78.5,true
+实验组1,30,1.2,82.3,true
+实验组2,35,1.4,85.1,true
+实验组3,40,1.6,87.9,true
+实验组4,45,1.8,89.2,true
+实验组5,50,2.0,88.7,false`;
+            document.getElementById('intentInput').value = '分析温度和压力对实验效率的影响';
+            generateChart();
+        }
+
+        // 页面加载时的示例
+        window.onload = function() {
+            // 默认加载第一个示例
+            loadExample1();
+        };
+    </script>
+</body>
+</html>
